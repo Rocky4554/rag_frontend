@@ -3,6 +3,7 @@
 import Sidebar, { SidebarProvider } from "@/components/dashboard/Sidebar";
 import Topbar from "@/components/dashboard/Topbar";
 import ProtectedRoute from "@/components/shared/ProtectedRoute";
+import AskAI from "@/components/dashboard/AskAI";
 
 export default function DashboardLayout({ children }) {
   return (
@@ -17,6 +18,7 @@ export default function DashboardLayout({ children }) {
             </main>
           </div>
         </div>
+        <AskAI />
       </SidebarProvider>
     </ProtectedRoute>
   );
