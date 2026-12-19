@@ -2,34 +2,47 @@
 
 import { useRef, useState } from "react";
 import { Sparkles, X, Send, Loader2, Check } from "lucide-react";
+import { useAuth } from "@/lib/auth-context";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 const AGENT_URL = process.env.NEXT_PUBLIC_AGENT_URL || "https://mcp.answerflowai.in/agent";
 
 // The session cookie is httpOnly on the API host, so trade it for a short bearer token the agent accepts.
-let cached = { token: null, exp: 0 };
-async function agentToken() {
-  if (cached.token && Date.now() < cached.exp - 30_000) return cached.token;
+// Keyed by user: logout is client-side navigation, so module state outlives it.
+let cached = { uid: null, token: null, exp: 0 };
+async function agentToken(uid) {
+  if (cached.token && cached.uid === uid && Date.now() < cached.exp - 30_000) return cached.token;
   const res = await fetch(`${API_BASE_URL}/oauth/agent-token`, { method: "POST", credentials: "include" });
   if (!res.ok) throw new Error("Please sign in again.");
   const data = await res.json();
-  cached = { token: data.access_token, exp: Date.now() + data.expires_in * 1000 };
+  cached = { uid, token: data.access_token, exp: Date.now() + data.expires_in * 1000 };
   return cached.token;
 }
 
-async function callAgent(path, body) {
+async function callAgent(uid, path, body) {
   const res = await fetch(AGENT_URL + path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${await agentToken()}` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${await agentToken(uid)}` },
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) cached = { token: null, exp: 0 };
+  if (res.status === 401) cached = { uid: null, token: null, exp: 0 };
   if (!res.ok) throw new Error(data.error || `Ask AI failed (${res.status})`);
   return data;
 }
 
+// Plain-text view of a confirmed action's result, shown in the chat and kept in history for the next turn.
+function describeResult(tool, result) {
+  if (tool === "generate_quiz" && Array.isArray(result?.quiz)) {
+    return "Quiz created and saved to History:\n" + result.quiz.map((q, i) => `${i + 1}. ${q.question ?? q.q ?? JSON.stringify(q)}`).join("\n");
+  }
+  if (tool === "add_text_document" && result?.sessionId) return `Document added (sessionId ${result.sessionId}).`;
+  return `Done: ${JSON.stringify(result).slice(0, 1500)}`;
+}
+
 export default function AskAI() {
+  const { user } = useAuth();
+  const uid = user?.id ?? null;
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState("code");
   const [messages, setMessages] = useState([]); // {role, content, pending?}
@@ -51,7 +64,7 @@ export default function AskAI() {
     scroll();
     try {
       const history = next.slice(-20).map(({ role, content }) => ({ role, content: content.slice(0, 4000) }));
-      const out = await callAgent("", { mode, messages: history });
+      const out = await callAgent(uid, "", { mode, messages: history });
       setMessages([...next, { role: "assistant", content: out.reply || "(no reply)", pending: out.pending }]);
     } catch (err) {
       setMessages([...next, { role: "assistant", content: `Sorry: ${err.message}` }]);
@@ -64,8 +77,10 @@ export default function AskAI() {
   async function confirm(p) {
     setActions((a) => ({ ...a, [p.action]: "running" }));
     try {
-      await callAgent("/confirm", { action: p.action });
+      const out = await callAgent(uid, "/confirm", { action: p.action });
       setActions((a) => ({ ...a, [p.action]: "done" }));
+      setMessages((m) => [...m, { role: "assistant", content: describeResult(out.tool, out.result) }]);
+      scroll();
     } catch (err) {
       setActions((a) => ({ ...a, [p.action]: err.message }));
     }
