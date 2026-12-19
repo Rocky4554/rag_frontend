@@ -8,7 +8,7 @@ import { Mail, Lock, Loader2, UserCheck } from "lucide-react";
 import { cn, getUserFriendlyError } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 
-export default function LoginForm() {
+export default function LoginForm({ onSuccess }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -26,7 +26,8 @@ export default function LoginForm() {
     setIsLoading(true);
     try {
       await login(email, password);
-      router.push("/dashboard");
+      if (onSuccess) onSuccess();
+      else router.push("/dashboard");
     } catch (err) {
       setError(getUserFriendlyError(err, "Invalid email or password. Please try again."));
     } finally {
