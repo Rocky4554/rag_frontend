@@ -37,6 +37,7 @@ function describeResult(tool, result) {
     return "Quiz created and saved to History:\n" + result.quiz.map((q, i) => `${i + 1}. ${q.question ?? q.q ?? JSON.stringify(q)}`).join("\n");
   }
   if (tool === "add_text_document" && result?.sessionId) return `Document added (sessionId ${result.sessionId}).`;
+  if (tool === "delete_document" && result?.success) return "Document deleted.";
   return `Done: ${JSON.stringify(result).slice(0, 1500)}`;
 }
 
@@ -112,6 +113,7 @@ export default function AskAI() {
           >
             <option value="code">Code mode</option>
             <option value="classic">Classic</option>
+            <option value="search">Search + execute</option>
           </select>
           <button onClick={() => setOpen(false)} aria-label="Close Ask AI" className="rounded-md p-1 hover:bg-bg-elevated cursor-pointer"><X size={16} /></button>
         </div>
